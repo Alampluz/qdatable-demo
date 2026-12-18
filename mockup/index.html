@@ -198,7 +198,7 @@ const baht=n=>n===0?'Free':'฿'+n.toLocaleString('en',{minimumFractionDigits:2}
 const money=n=>'฿'+n.toLocaleString('en',{minimumFractionDigits:2});
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let S,timers=[];
-function fresh(){return{tillOpen:false,askOpen:null,view:'sell',cat:'Plates',src:'dinein',table:'',lines:[],pay:null,given:0,slip:null,card4:'',cardRef:'',done:null,pick:null,
+function fresh(){return{floatTxt:'',floatErr:null,float:0,tillOpen:false,askOpen:null,view:'sell',cat:'Plates',src:'dinein',table:'',lines:[],pay:null,given:0,slip:null,card4:'',cardRef:'',done:null,pick:null,
   incoming:null,bill:null,payBill:false,note:null,paid:[],g:{cat:'Plates',cart:[],pick:null,stage:'menu',err:null,total:0,items:[]}}}
 const isDel=()=>S.src==='grab'||S.src==='lineman';
 const price=it=>isDel()&&it.d!=null?it.d:it.p;
@@ -232,7 +232,7 @@ function pickHTML(p,w){const it=MENU[p.id],e=pickErr(p),full=sideN(p)>=2;
 function tillHTML(){
   const o=cur(),open=S.bill&&!S.bill.paid?1:0;
   let h=`<div class="t-bar"><span class="brand">Holy Smokes</span><span class="where">W District</span>
-   <span class="pill ${S.tillOpen?'open':''}">${S.tillOpen?'Till open':'Till closed'}</span>
+   <span class="pill ${S.tillOpen?'open':''}">${S.tillOpen?'Till open · '+money(S.float)+' in drawer':'Till closed'}</span>
    <div class="t-nav"><button data-a="view" data-v="sell" aria-pressed="${S.view==='sell'}">Sell</button>
    <button data-a="view" data-v="tables" aria-pressed="${S.view==='tables'}">Tables${open?`<span class="badge">${open}</span>`:''}</button></div></div>`;
   if(S.incoming) h+=`<div class="alert" role="alert"><span class="dot"></span><p><strong>New order · Table ${S.incoming.table} · ${money(S.incoming.total)}</strong>${esc(S.incoming.rows.map(r=>r.q+'× '+r.n+(r.opt?' ('+r.opt+')':'')).join(', '))}</p>
@@ -269,7 +269,10 @@ function orderHTML(o){
   return h+'</div>'}
 function modalHTML(){let c='';
   if(S.askOpen) c=`<div class="sheet"><p class="who">Till</p><h3>Open the till</h3><p class="mute" style="margin:0">Count the cash in the drawer to start the day.</p>
-    <div class="notes">${[1000,2000,5000].map(n=>`<button data-a="opentill" data-v="${n}">${money(n)}</button>`).join('')}</div><button class="link" data-a="cancelopen">Not now</button></div>`;
+    <label class="field" for="flt">Cash in drawer (฿)<input id="flt" inputmode="decimal" placeholder="Type the amount" value="${esc(S.floatTxt)}" autocomplete="off"></label>
+    <div class="notes">${[1000,2000,5000].map(n=>`<button data-a="floatset" data-v="${n}">${money(n)}</button>`).join('')}</div>
+    ${S.floatErr?`<p class="err" role="alert" style="margin:0">${esc(S.floatErr)}</p>`:''}
+    <button class="big" data-a="opentill">Open till</button><button class="link" data-a="cancelopen">Not now</button></div>`;
   else if(S.pick) c=pickHTML(S.pick,'t'); else if(S.g.pick) c=pickHTML(S.g.pick,'g');
   return c?`<div class="modal">${c}</div>`:''}
 function tablesHTML(){const b=S.bill;
@@ -339,8 +342,9 @@ const A={
  pundip(v,b){pk(b.dataset.w).dips.splice(+v,1)},
  pcancel(v,b){if(b.dataset.w==='g')S.g.pick=null;else S.pick=null},
  pok(v,b){const w=b.dataset.w,p=pk(w);if(pickErr(p))return;if(w==='g'){gAddLine(p.id,pickText(p));S.g.pick=null}else{addLine(p.id,pickText(p));S.pick=null}},
- opentill(){const t=S.askOpen;S.tillOpen=true;S.askOpen=null;if(t&&t.add!=null)A.add(t.add);if(t&&t.accept&&S.incoming)acceptNow()},
- cancelopen(){S.askOpen=null},
+ floatset(v){S.floatTxt=v;S.floatErr=null},
+ opentill(){const x=S.floatTxt.replace(/,/g,'').trim(),n=Number(x);if(x===''||!isFinite(n)||n<0){S.floatErr='Type the cash counted in the drawer. Use 0 if it is empty.';return}S.float=n;S.floatErr=null;const t=S.askOpen;S.tillOpen=true;S.askOpen=null;if(t&&t.add!=null)A.add(t.add);if(t&&t.accept&&S.incoming)acceptNow()},
+ cancelopen(){S.askOpen=null;S.floatErr=null},
  pay(v){S.pay=v;S.given=0;S.slip=null},paycancel(){S.pay=null;S.slip=null},
  given(v){S.given=+v},
  finish(){const o=cur();if(S.pay==='Cash')finish('Cash',S.given-o.total);else if(S.pay==='Card')finish('Card'+(S.card4?' ending '+S.card4:''));else finish(S.pay+' · confirmed by hand')},
@@ -365,7 +369,7 @@ const A={
    S.note={t:'Table '+S.bill.table+' paid '+money(S.bill.total),s:'Slip checked automatically. The table is closed.'};if(S.payBill){S.pay=null;S.slip=null}closeBill('QR · slip checked automatically')},1600)}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;A[b.dataset.a](b.dataset.v,b);render()});
-document.addEventListener('input',e=>{if(e.target.id==='c4')S.card4=e.target.value.replace(/\D/g,'');if(e.target.id==='cref')S.cardRef=e.target.value});
+document.addEventListener('input',e=>{if(e.target.id==='flt')S.floatTxt=e.target.value;if(e.target.id==='c4')S.card4=e.target.value.replace(/\D/g,'');if(e.target.id==='cref')S.cardRef=e.target.value});
 document.addEventListener('change',e=>{if(e.target.id==='tbl')S.table=e.target.value});
 S=fresh();render();
 </script>
